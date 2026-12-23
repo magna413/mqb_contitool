@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- 🇷🇺 **19 J533 — ПО `6383` (e-Golf): исправлена ложная «неизвестная модификация (NOT_FOUND)» в «Адаптации IKA/CP».** Место загрузки ключа `KSCHUTZ` теперь находится и в прошивках, где эта функция лежит по адресам `0x0009xxxx`; патч защиты компонентов для них тоже становится доступен.
-- 🇬🇧 **19 J533 — SW `6383` (e-Golf): fixed the false "unknown modification (NOT_FOUND)" in IKA/CP adaptation.** The `KSCHUTZ` key-load site is now also found in builds that place this function at `0x0009xxxx`; the component protection patch becomes available for them too.
+- 🇷🇺 **19 J533 — вход в загрузчик на `3Q0907530D` (HW 621, e-Golf): исправлен отказ `7F 27 35`.** Число повторов в скрипте `SA2` теперь берётся из `CodeFlash` самого блока (`11` или `12`), а не считается всегда равным `11`.
+- 🇬🇧 **19 J533 — bootloader login on `3Q0907530D` (HW 621, e-Golf): fixed the `7F 27 35` refusal.** The loop count of the `SA2` script now comes from the ECU's own `CodeFlash` (`11` or `12`) instead of always being `11`.
+- 🇷🇺 **19 J533 — прошивка FRF на `3Q0907530D` (e-Golf): верное число повторов `SA2`.** Берётся из сохранённого `CodeFlash` этого блока; если он ещё не прочитан, для ПО `6xxx` — `12`, для остальных — `11`.
+- 🇬🇧 **19 J533 — FRF flashing on `3Q0907530D` (e-Golf): the right `SA2` loop count.** It comes from the saved `CodeFlash` of this ECU; if that has not been read yet, SW `6xxx` uses `12` and all others use `11`.
 
 ## 2.3.0-rc55 — 2026-12-23
 
