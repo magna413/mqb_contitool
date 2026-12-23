@@ -2,8 +2,12 @@
 
 ## Unreleased
 
-- 🇷🇺 **19 J533 — блок параметрии `0x3080` теперь подписан:** прогноз запаса хода электромобиля (раньше «Резервный блок #3»).
-- 🇬🇧 **19 J533 — dataset block `0x3080` now has a name:** range prediction for electric cars (was "Reserved Parameter Block #3").
+- 🇷🇺 **Диагностический фильтр шлюза читается из самого шлюза (`19`, `22 539B`).** При сканировании шины ContiTool предупреждает, только если фильтр включён (шлюз отбрасывает `27`/`2E`/`31`), а не при каждом закрытом капоте. Контакт капота (`09 BCM`, `DID 0x1961`) остаётся запасным вариантом для шлюзов без `539B`.
+- 🇬🇧 **The gateway diagnostic filter is read from the gateway itself (`19`, `22 539B`).** During a bus scan ContiTool warns only when the filter is on (the gateway drops `27`/`2E`/`31`), not whenever the bonnet is closed. The bonnet contact (`09 BCM`, `DID 0x1961`) stays as the fallback for gateways without `539B`.
+- 🇷🇺 **17 Kombi — перед чтением проверяется диагностический фильтр шлюза (`22 539B`), а не только капот.** Подсказка при молчании на `27 03` теперь называет этот фильтр.
+- 🇬🇧 **17 Kombi — before a read the gateway diagnostic filter (`22 539B`) is checked, not just the bonnet.** The hint for an unanswered `27 03` now names this filter.
+- 🇷🇺 **19 J533 — страница «Диагностический фильтр».** Кнопка читает состояние (`22 539B`) и историю выключений фильтра (`22 539C`): дата, пробег, причина. Только чтение.
+- 🇬🇧 **19 J533 — "Diagnostic filter" page.** A button reads the status (`22 539B`) and the history of when the filter was switched off (`22 539C`): date, mileage, reason. Read-only.
 
 ## 2.3.0-rc55 — 2026-12-23
 
