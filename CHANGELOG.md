@@ -1,23 +1,46 @@
 # Changelog / История изменений
 
-## Unreleased
+## 2.3.0-rc59 — 2026-12-25
 
-- 🇷🇺 **19 J533 — редактор прогноза запаса хода для электромобилей (ZDC #3, датасет `5J00`):** порог предупреждения о малом запасе хода, масса, сглаживание, ограничения мощности и источник данных маршрута.
-- 🇷🇺 **19 J533 — импорт файлов ODIS:** принимается запись байтов `0x35,0x4A,…`, импортируются все блоки файла, а не только первый.
-- 🇬🇧 **19 J533 — range prediction editor for electric cars (ZDC #3, dataset `5J00`):** low-range warning limits, vehicle mass, smoothing, power limits and route data source.
-- 🇬🇧 **19 J533 — ODIS file import:** accepts bytes written as `0x35,0x4A,…` and imports every block in the file, not just the first.
-- 🇷🇺 **Диагностический фильтр шлюза читается из самого шлюза (`19`, `22 539B`).** При сканировании шины ContiTool предупреждает, только если фильтр включён (шлюз отбрасывает `27`/`2E`/`31`), а не при каждом закрытом капоте. Контакт капота (`09 BCM`, `DID 0x1961`) остаётся запасным вариантом для шлюзов без `539B`.
-- 🇬🇧 **The gateway diagnostic filter is read from the gateway itself (`19`, `22 539B`).** During a bus scan ContiTool warns only when the filter is on (the gateway drops `27`/`2E`/`31`), not whenever the bonnet is closed. The bonnet contact (`09 BCM`, `DID 0x1961`) stays as the fallback for gateways without `539B`.
-- 🇷🇺 **17 Kombi — перед чтением проверяется диагностический фильтр шлюза (`22 539B`), а не только капот.** Подсказка при молчании на `27 03` теперь называет этот фильтр.
-- 🇬🇧 **17 Kombi — before a read the gateway diagnostic filter (`22 539B`) is checked, not just the bonnet.** The hint for an unanswered `27 03` now names this filter.
-- 🇷🇺 **19 J533 — страница «Диагностический фильтр».** Кнопка читает состояние (`22 539B`) и историю выключений фильтра (`22 539C`): дата, пробег, причина. Только чтение.
-- 🇬🇧 **19 J533 — "Diagnostic filter" page.** A button reads the status (`22 539B`) and the history of when the filter was switched off (`22 539C`): date, mileage, reason. Read-only.
-- 🇷🇺 **19 J533 — запись внешней EEPROM (`ST M95640`): `can write-eeprom -i Eeprom.bin --yes`.** Пишутся только отличающиеся 32-байтные страницы, затем вся EEPROM читается и сравнивается. До записи текущая EEPROM сохраняется, а файл принимается только от этого же шлюза (`FAZIT`/`VCRN` из `Cflash.bin`/`Dflash.bin` в той же папке), с тем же номером и версией ПО и с верными `CRC-16`. Проверено на эмуляторе и на реальном `3Q0907530AD` SW `6383`.
-- 🇬🇧 **19 J533 — writing the external EEPROM (`ST M95640`): `can write-eeprom -i Eeprom.bin --yes`.** Only the 32-byte pages that differ are written, then the whole EEPROM is read back and compared. The current EEPROM is saved first, and the file must come from this very gateway (`FAZIT`/`VCRN` from `Cflash.bin`/`Dflash.bin` in the same folder), with the same part number and software version and valid `CRC-16`. Tested on the emulator and on a real `3Q0907530AD` SW `6383`.
-- 🇷🇺 **19 J533 — кнопка «Записать файл EEPROM…» на странице «EEPROM и OPBT».** Делает то же, что `can write-eeprom`, после подтверждения.
-- 🇬🇧 **19 J533 — “Write EEPROM file…” button on the EEPROM & OPBT page.** Does the same as `can write-eeprom`, after a confirmation.
-- 🇷🇺 **19 J533 — выключение диагностического фильтра:** кнопка на странице фильтра сохраняет EEPROM, переводит фильтр в состояние «не активировался» и очищает его историю.
-- 🇬🇧 **19 J533 — turn off the diagnostic filter:** a button on the filter page saves the EEPROM, sets the filter to never activated and empties its history.
+> [!IMPORTANT]
+> **RC59** — тестовая сборка ветки 2.3. Для повседневной работы с J533 доступна [стабильная версия v2.2.1a](https://github.com/perkthefox/mqb_contitool/releases/latest). Перед записью сохраните резервную копию своего блока.
+>
+> **RC59** is a preview of the 2.3 branch. For daily J533 work, [v2.2.1a remains the stable release](https://github.com/perkthefox/mqb_contitool/releases/latest). Back up your ECU before writing.
+
+### 🇷🇺 Что изменилось после RC58
+
+- **13 ACC Radar (`MRR`) & адаптеры `gs_usb` (`CANable Pro` / `candleLight`) (`#455`):**
+  - Исправлена ошибка `flash_sector_drv terminated early at +0x4C0: DTO ff03` при деактивации CP и записи сектора `CodeFlash` на адаптерах `gs_usb` под Windows (`#455`): загрузка flash-драйверов в SRAM переведена на подтверждаемый `XCP DOWNLOAD + BUILD_CHECKSUM` (аналогично `dpdu`), добавлено межфреймовое пакетирование `1.2 мс` для 8-кадровых пачек `0x1BFEBA00`, убраны блокирующие `1 мс` опросы `GsUsbBus.recv(0.0)` при пустой очереди RX, а локальные TX-эхо (`msg.is_rx == False`) фильтруются внутри `_tuned_recv_internal` с пониженным порогом дренирования USB Bulk IN (`12 -> 4`).
+- **17 FPK_E — выбор профиля `4197` для не-Audi панелей `SW 5xxx` и автоперебор шаблонов `Level 8` (включая `dpdu` через `J533`):**
+  - Панели Škoda / VW / SEAT 10.25" (`3VD`, `3V0`, `5E0`, `6F0`, `2G0` и др., кроме `*920320*`) на прошивках `5xxx` (например, `3VD 920 790 A` `SW 5210` `EV_DashBoardVDDMQBA0`) теперь в первую очередь используют CanTp-ch9 профиль `4197` вместо Audi `5400`.
+  - Для непроверенных версий ПО при отказе `UDS 0x23` (`7F 23 33`) добавлен автоматический перебор всех 9 уникальных `.bss`-шаблонов `Level 8` как при прямом подключении к панели, так и через прозрачный RAM-мост `19 J533` на адаптерах `VAS 6154` / `VNCI` (`dpdu`, с автоматической перезагрузкой `burst_frames` в ОЗУ гейтвея).
+
+### 🇬🇧 Changes since RC58
+
+- **13 ACC Radar (`MRR`) & `gs_usb` adapters (`CANable Pro` / `candleLight`) (`#455`):**
+  - Fixed `flash_sector_drv terminated early at +0x4C0: DTO ff03` during CP deactivation and `CodeFlash` sector streaming over `gs_usb` on Windows (`#455`): SRAM flash drivers now stage via synchronous ACKed `XCP DOWNLOAD + BUILD_CHECKSUM` (matching `dpdu`), 8-frame `0x1BFEBA00` stream batches are paced at `1.2 ms` per frame without blocking `1 ms` `GsUsbBus.recv(0.0)` polls when the RX stash is empty, and local `msg.is_rx == False` TX echoes are filtered inside `_tuned_recv_internal` with an earlier USB Bulk IN drain threshold (`12 -> 4`).
+- **17 FPK_E — `4197` routing for non-Audi `SW 5xxx` clusters and multi-template `Level 8` fallback (including `dpdu` via `J533`):**
+  - Non-Audi 10.25" `FPK_E` clusters (`3VD`, `3V0`, `5E0`, `6F0`, `2G0`, etc., excluding `*920320*`) running `5xxx` firmware (such as `3VD 920 790 A` `SW 5210` `EV_DashBoardVDDMQBA0`) now route to CanTp-ch9 profile `4197` first instead of Audi `5400`.
+  - Unverified firmware revisions that remain locked (`7F 23 33`) after the primary `Level 8` stream now automatically iterate across all 9 distinct `.bss` stream templates both on direct CAN and over the `19 J533` RAM bridge on `VAS 6154` / `VNCI` (`dpdu`, automatically reloading the gateway bridge applet with the next candidate's `burst_frames`).
+
+## 2.3.0-rc58 — 2026-12-24
+
+> [!IMPORTANT]
+> **RC58** — тестовая сборка ветки 2.3. Для повседневной работы с J533 доступна [стабильная версия v2.2.1a](https://github.com/perkthefox/mqb_contitool/releases/latest). Перед записью сохраните резервную копию своего блока.
+>
+> **RC58** is a preview of the 2.3 branch. For daily J533 work, [v2.2.1a remains the stable release](https://github.com/perkthefox/mqb_contitool/releases/latest). Back up your ECU before writing.
+
+### 🇷🇺 Что изменилось после RC57
+
+- **17 Kombi VDD / FPK_E — переобучение родных залоченных ключей в `ODIS Mode 3` (`1C`) на панелях с KESSY (`#435`):**
+  - Исправлено ложное отклонение родных ключей автомобиля с ошибкой `"LOCKED to another vehicle"` при `2E 02E1 01` / `2E 02E1 40 01` в `Mode 3` (`#435`): сразу после 6-секундного таймаута `Job 8` (на стенде без KESSY / отклика UHF брелока, `7F 2E 25`) опрос `22 02EE` может сбрасывать бит 7 (`0x80`, возвращая `0x3C` вместо `0xBC`), хотя `Job 6` уже успешно расшифровал `Slot A / Slot B` в ОЗУ. Теперь `Mode 3` всегда криптографически проверяет расшифрованные буферы `Job 6` (`CRC-32(Slot A/B)` против `EEL 0x0068`) для любого залоченного не-в-списке чипа, обнуляет буферы `Slot A/B` после регистрации и сбрасывает маску `failed_uhf_slot_mask` (`EEL 0x0067+0x25`), чтобы в панели не оставалась активной ошибка `B128B00` (реально чужие ключи и CS-only чипы без `Dealer Sync` по-прежнему строго отклоняются).
+  - В мастере обучения ключей (`ClusterLearningDialog`) опрос катушки при возврате панели в штатный режим (`mode_family == 2, remaining_keys == 0`) очищает устаревший `_active_coil_learn_mode` / `_coil_progress` на открытом соединении (чтобы последующий запуск `1A` не блокировался ошибкой `"Key learning is already active"`), а чтение `S0 / S1` из ОЗУ не конфликтует с активным счётчиком сессии обучения.
+
+### 🇬🇧 Changes since RC57
+
+- **17 Kombi VDD / FPK_E — `ODIS Mode 3` (`1C`) re-learning of own locked keys on KESSY clusters (`#435`):**
+  - Fixed false `"LOCKED to another vehicle"` rejections of the cluster's own locked keys during `2E 02E1 01` / `2E 02E1 40 01` in `Mode 3` (`#435`): immediately after a 6-second `Job 8` LF/KESSY timeout (`7F 2E 25`), `22 02EE` can drop bit 7 (`0x80`, returning `0x3C` instead of `0xBC`) even though `Job 6` already decrypted valid `Slot A / Slot B` plaintext into RAM. `Mode 3` now always verifies live decrypted `Job 6` `Slot A / Slot B` `CRC-32` against `EEL 0x0068` for any unlisted locked transponder, zeroes the `Slot A / Slot B` RAM buffers after registration, and clears `failed_uhf_slot_mask` (`EEL 0x0067+0x25`) so `B128B00` does not remain latched (truly foreign keys and CS-only chips lacking `Dealer Sync` continue to be strictly rejected).
+  - In `ClusterLearningDialog`, polling the LF coil after the cluster returns to normal mode (`mode_family == 2, remaining_keys == 0`) now clears stale `_active_coil_learn_mode` / `_coil_progress` state on the persistent link (preventing false `"Key learning is already active"` blocks on `1A`), and `Extract S0 / S1` skips session-progress seeding.
 
 ## 2.3.0-rc57 — 2026-12-24
 
@@ -61,12 +84,6 @@
 ### 🇬🇧 Changes since RC55
 
 - **17 FPK_E (`#419`, `#426`, `#427`):** improved `slcan` frame pacing and `STmin` flow control, `WDTA`-resilient `FD11 Supplier Level 7` recovery, live `FEE` scanning, and fast post-format backup reads.
-## Unreleased
-
-- 🇷🇺 **19 J533 — запись внешней EEPROM (`ST M95640`): `can write-eeprom -i Eeprom.bin --yes`.** Пишутся только отличающиеся 32-байтные страницы, затем вся EEPROM читается и сравнивается. До записи текущая EEPROM сохраняется, а файл принимается только от этого же шлюза (`FAZIT`/`VCRN` из `Cflash.bin`/`Dflash.bin` в той же папке), с тем же номером и версией ПО и с верными `CRC-16`. Проверено на эмуляторе и на реальном `3Q0907530AD` SW `6383`.
-- 🇬🇧 **19 J533 — writing the external EEPROM (`ST M95640`): `can write-eeprom -i Eeprom.bin --yes`.** Only the 32-byte pages that differ are written, then the whole EEPROM is read back and compared. The current EEPROM is saved first, and the file must come from this very gateway (`FAZIT`/`VCRN` from `Cflash.bin`/`Dflash.bin` in the same folder), with the same part number and software version and valid `CRC-16`. Tested on the emulator and on a real `3Q0907530AD` SW `6383`.
-- 🇷🇺 **19 J533 — кнопка «Записать файл EEPROM…» на странице «EEPROM и OPBT».** Делает то же, что `can write-eeprom`, после подтверждения.
-- 🇬🇧 **19 J533 — “Write EEPROM file…” button on the EEPROM & OPBT page.** Does the same as `can write-eeprom`, after a confirmation.
 
 ## 2.3.0-rc55 — 2026-12-23
 
