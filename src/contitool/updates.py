@@ -12,13 +12,13 @@ CHANNEL_STABLE = "stable"
 CHANNEL_CANDIDATE = "candidate"
 UPDATE_CHANNELS: tuple[str, ...] = (CHANNEL_STABLE, CHANNEL_CANDIDATE)
 
-RELEASES_API = "https://api.github.com/repos/perkthefox/mqb_contitool/releases/latest"  # never drafts or pre-releases
-RELEASES_LIST_API = "https://api.github.com/repos/perkthefox/mqb_contitool/releases?per_page=20"
-RELEASES_PAGE = "https://github.com/perkthefox/mqb_contitool/releases/latest"
-RELEASES_ALL_PAGE = "https://github.com/perkthefox/mqb_contitool/releases"
+RELEASES_API = "https://api.github.com/repos/magna413/mqb_contitool/releases/latest"  # never drafts or pre-releases
+RELEASES_LIST_API = "https://api.github.com/repos/magna413/mqb_contitool/releases?per_page=20"
+RELEASES_PAGE = "https://github.com/magna413/mqb_contitool/releases/latest"
+RELEASES_ALL_PAGE = "https://github.com/magna413/mqb_contitool/releases"
 CHECK_EVERY = 20 * 3600  # seconds between automatic checks
 
-_VERSION_RE = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?([a-z]?)(?:-rc(\d+)([a-z]?))?")
+_VERSION_RE = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?([a-z]?)(?:-rc(\d+)([a-z]?))?(?:\+stefeli\.(\d+))?")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -64,10 +64,12 @@ def version_key(version: str) -> tuple[int, ...]:
         return ()
     major, minor, patch = int(m[1]), int(m[2]), int(m[3] or 0)
     letter = (ord(m[4]) - 96) if m[4] else 0
+    # Our own build number sorts after the upstream version it is based on and before the next upstream one.
+    build = (int(m[7]),) if m[7] else ()
     if m[5] is not None:
         rc_letter = (ord(m[6]) - 96) if m[6] else 0
-        return major, minor, patch, letter, 0, int(m[5]), rc_letter
-    return major, minor, patch, letter, 1, 0, 0
+        return (major, minor, patch, letter, 0, int(m[5]), rc_letter, *build)
+    return (major, minor, patch, letter, 1, 0, 0, *build)
 
 
 def _arch_tokens(machine: str) -> tuple[str, ...]:
