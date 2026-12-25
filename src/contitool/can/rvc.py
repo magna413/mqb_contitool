@@ -49,6 +49,7 @@ from contitool.progress import NULL_REPORTER, OperationReporter
 
 RVC_UDS_TX_ID, RVC_UDS_RX_ID = 0x769, 0x7D3
 RVC_XCP_TX_ID, RVC_XCP_RX_ID = 0x1BFF4E00, 0x1BFF4E01
+RVC_REPORT = "camera_report.json"
 RVC_GATEWAY_CHANNEL = 4  # Infotainment CAN
 RVC_BRIDGE_RX_FILTER: tuple[tuple[int, bool], ...] = ((RVC_UDS_RX_ID, False), (RVC_XCP_RX_ID, True))
 
@@ -59,6 +60,30 @@ _HOLD_REQUEST, _HOLD_KEEP, _HOLD_BUSY, _HOLD_MODE = 0x100055C8, 0x100055CD, 0x10
 _SESSION_KEY = 0x0001D6C6  # key = seed + this, session 0x4F
 _WAKE_INTERVAL = 0.2
 _LINK_ERRORS = (*TRANSPORT_ERRORS, UdsNegativeResponse, UnexpectedUdsResponse, RvcRefused)
+
+
+def _send_wake(link: J533CanLink, n: int) -> None:
+    """Network management and terminal 15, as the gateway sends them."""
+    from contitool.can.fpke import build_fpke_drive_frame
+
+    link.send_frame(0x17F00010, bytes.fromhex("20100000000000") + (b"\x80" if n & 1 else b"\x00"))
+    link.send_frame(0x1B000010, bytes.fromhex("1040000000000000"))
+    link.send_frame(0x3C0, build_fpke_drive_frame(0x3C0, n & 0x0F, kl15=True))
+
+
+def probe_rvc_with_wake(link: J533CanLink, *, may_wake: bool) -> tuple[bool, bool]:
+    """For the bus scan: does a camera without a gateway answer? A sleeping one on the bench is woken first."""
+    from contitool.can.ecus import _probe_uds_1003
+
+    ok, in_fbl = _probe_uds_1003(link, RVC_UDS_TX_ID, RVC_UDS_RX_ID, timeout=0.5)
+    for attempt in range(3 if may_wake and not ok else 0):
+        for n in range(4):
+            _send_wake(link, 4 * attempt + n)
+            time.sleep(_WAKE_INTERVAL)
+        ok, in_fbl = _probe_uds_1003(link, RVC_UDS_TX_ID, RVC_UDS_RX_ID, timeout=0.5)
+        if ok:
+            break
+    return ok, in_fbl
 
 
 class RvcCanLink(J533CanLink):
@@ -76,14 +101,8 @@ class RvcCanLink(J533CanLink):
 
     # wake-up ──
     def wake(self) -> None:
-        """Network management and terminal 15, as the gateway sends them."""
-        from contitool.can.fpke import build_fpke_drive_frame
-
-        n = self._wake_count
+        _send_wake(self, self._wake_count)
         self._wake_count += 1
-        self.send_frame(0x17F00010, bytes.fromhex("20100000000000") + (b"\x80" if n & 1 else b"\x00"))
-        self.send_frame(0x1B000010, bytes.fromhex("1040000000000000"))
-        self.send_frame(0x3C0, build_fpke_drive_frame(0x3C0, n & 0x0F, kl15=True))
         self._last_wake = time.monotonic()
 
     def _refresh_wake(self) -> None:
@@ -334,6 +353,19 @@ def _set_calibrated(link: RvcCanLink, banks: list[bytes], reporter: OperationRep
     reporter.success(tr("can.rvc.status_saved"))
 
 
+# ── Report of a session ──
+def _save_report(folder: Path, report: dict[str, Any]) -> None:
+    (folder / RVC_REPORT).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def rvc_load_report(folder: Path) -> dict[str, Any]:
+    """What an earlier read saved. Raises `ValueError` when it is not a camera report."""
+    report = json.loads((folder / RVC_REPORT).read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or not all(isinstance(report.get(k), dict) for k in ("camera", "status")):
+        raise ValueError(tr("can.rvc.no_report", file=RVC_REPORT))
+    return report
+
+
 # ── Operations ──
 def can_rvc_status(
     port: str,
@@ -341,11 +373,15 @@ def can_rvc_status(
     interface: str = "slcan",
     bus: Any | None = None,
     log_path: Path | None = None,
+    out_dir: Path | None = None,
     reporter: OperationReporter = NULL_REPORTER,
 ) -> dict[str, Any]:
     """Identification, calibration status and angles. UDS only, any software version, no bridge needed."""
     with RvcCanLink(port, interface=interface, bus=bus, log_path=log_path) as link, link.uds_session():
-        return {"camera": _identify(link), "status": _status(link), "result": _result_angles(link)}
+        report = {"camera": _identify(link), "status": _status(link), "result": _result_angles(link)}
+    if out_dir is not None:
+        _save_report(out_dir, report)
+    return report
 
 
 def can_rvc_calibrate(
@@ -412,7 +448,9 @@ def can_rvc_calibrate(
             "backup": str(out_dir),
             "banks": [rvc_bank_info(b) for b in banks],
             "status": _status(link),
+            "result": _result_angles(link),
         }
+    _save_report(out_dir, result)
     if clear_fault and (not result["status"]["calibrated"] or result["status"]["b2010_stored"]):
         raise RuntimeError(tr("can.rvc.fault_came_back", status=result["status"]["raw"]))
     return result

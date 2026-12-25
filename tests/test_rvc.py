@@ -157,7 +157,8 @@ class CameraBus:
             return b"\x51\x02"
         if q[0] == 0x22:
             values = {0xF187: self.part, 0xF189: self.sw, 0x1A14: status, 0x1500: struct.pack(">7f", 1.5, -0.5, 0.25, 0, 0, 8, 0.3)}
-            return b"\x62" + q[1:3] + values[int.from_bytes(q[1:3], "big")]
+            value = values.get(int.from_bytes(q[1:3], "big"))
+            return b"\x62" + q[1:3] + value if value is not None else b"\x7f\x22\x31"
         if q == b"\x27\x03" and self.session == 0x4F:
             self.seed = 0xFFFFFF00
             return b"\x67\x03" + self.seed.to_bytes(4, "big")
@@ -387,3 +388,29 @@ REFERENCE: dict[tuple[float, ...], str] = {
         "000100000000aa02ee0100af000000af000000af800c007d0000007d0000007d800c06000600aaff"
     ),
 }
+
+
+def test_every_session_leaves_a_report(tmp_path: Path) -> None:
+    report = _run(CameraBus(), tmp_path)
+    assert live.rvc_load_report(tmp_path) == json.loads(json.dumps(report)) and report["result"]["alpha"] == 1.5
+    (tmp_path / "status").mkdir()
+    status = live.can_rvc_status("", bus=CameraBus(), out_dir=tmp_path / "status")
+    assert live.rvc_load_report(tmp_path / "status") == status and "banks" not in status
+
+
+def test_adapters_with_a_receive_list_let_the_camera_through() -> None:
+    from contitool.can.dpdu import PRIME_ALLOWLIST_PAIRS, PRIME_PAIRS
+
+    assert PRIME_PAIRS[0x769] == (0x769, 0x7D3)
+    assert len({rx for _, rx in PRIME_ALLOWLIST_PAIRS} | {i for i, _ in live.RVC_BRIDGE_RX_FILTER}) <= 12
+
+
+def test_scan_wakes_a_sleeping_camera_only_when_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from contitool.can.transport import J533CanLink
+
+    monkeypatch.setattr(live.time, "sleep", lambda _s: None)
+    for may_wake in (False, True):
+        bus = CameraBus(awake=False)
+        with J533CanLink("", bus=bus) as link:
+            assert live.probe_rvc_with_wake(link, may_wake=may_wake)[0] is may_wake
+        assert bool(bus.wakes) is may_wake

@@ -76,6 +76,15 @@ def rvc_bank_calibrated(bank: bytes) -> bool:
     return rvc_bank_ok(bank) and bank[3] == 0 and bank[_PROJECT] != b"CALIB_INCOMP"
 
 
+def rvc_support_info(ident: list[dict[str, str]]) -> dict[str, Any]:
+    """Memory addresses are known for one software only. Area View also has address 6C, but is another unit."""
+    vals = {item.get("did"): str(item.get("value") or "").replace(" ", "") for item in ident}
+    part, sw = vals.get("F187", ""), vals.get("F189", "")
+    if part.startswith(RVC_PART_PREFIX) and sw == RVC_SW_VERSION:
+        return {"verified": True, "warning": tr("can.rvc.untested"), "tone": "warn"}
+    return {"verified": False, "warning": tr("can.rvc.other_unit", part=part or "—", sw=sw or "—"), "tone": "warn"}
+
+
 def rvc_bank_info(bank: bytes) -> dict[str, Any]:
     if not rvc_bank_ok(bank):
         return {"valid": False, "calibrated": False}

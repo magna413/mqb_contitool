@@ -3921,7 +3921,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_can.add_argument("--interface", choices=iface_choices, default="slcan")
     p_can.add_argument(
         "--target",
-        choices=("all", "j533", "fpke", "kombi", "bcm", "mrr", "ars4b", "elv"),
+        choices=("all", "j533", "fpke", "kombi", "bcm", "mrr", "ars4b", "elv", "rvc"),
         default="all",
         help=tr("cli.main.target_ecu_can_scan_all_j533_fpke"),
     )

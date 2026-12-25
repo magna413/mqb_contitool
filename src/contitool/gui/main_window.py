@@ -70,6 +70,7 @@ from contitool.core import (
     analyze_uflash,
 )
 from contitool.core.constants import FBL_MOD_OFFSET
+from contitool.can.rvc import RVC_REPORT, can_rvc_calibrate, can_rvc_status
 from contitool.core.elv import (
     ELV_DFLASH_COMPACT_SIZE,
     ELV_DFLASH_RAW64K_SIZE,
@@ -107,6 +108,7 @@ from contitool.gui.screens.bcm import BcmScreen
 from contitool.gui.screens.bus import BusScreen
 from contitool.gui.screens.ecu import EcuScreen
 from contitool.gui.screens.elv import ElvScreen
+from contitool.gui.screens.rvc import RvcScreen
 from contitool.gui.screens.fpke import FpkeScreen
 from contitool.gui.screens.kombi import KombiScreen
 from contitool.gui.screens.mrr import MrrScreen
@@ -197,6 +199,7 @@ class MainWindow(QMainWindow):
             self.runner,
             cluster_provider=self._provide_fpke_cluster_material,
         )
+        self.rvc_screen = RvcScreen(self.conn, self.runner)
         units = {
             "fpke": self.fpke_screen,
             "kombi": self.kombi_screen,
@@ -204,6 +207,7 @@ class MainWindow(QMainWindow):
             "mrr": self.mrr_screen,
             "ars4b": self.ars4b_screen,
             "elv": self.elv_screen,
+            "rvc": self.rvc_screen,
         }
         # The gateway keeps its document in Workspace. Other screens own their state.
         self._screens = {"j533": self.ecu_screen, **units}
@@ -232,6 +236,7 @@ class MainWindow(QMainWindow):
         self.bus_screen.open_mrr_workspace_requested.connect(self._on_bus_open_mrr_workspace)
         self.bus_screen.open_ars4b_workspace_requested.connect(self._on_bus_open_ars4b_workspace)
         self.bus_screen.open_elv_workspace_requested.connect(self._on_bus_open_elv_workspace)
+        self.bus_screen.open_rvc_workspace_requested.connect(lambda: self.switch_ecu_view("rvc"))
         self.bus_screen.open_terminal_requested.connect(self._on_bus_open_terminal)
         self.bus_screen.back_requested.connect(lambda: self.switch_ecu_view("start"))
         self.ecu_screen.report_requested.connect(self.show_report)
@@ -241,6 +246,7 @@ class MainWindow(QMainWindow):
         self.mrr_screen.open_terminal_requested.connect(self._on_mrr_open_terminal)
         self.ars4b_screen.open_terminal_requested.connect(self._on_ars4b_open_terminal)
         self.elv_screen.open_terminal_requested.connect(self._on_elv_open_terminal)
+        self.rvc_screen.open_terminal_requested.connect(self._on_rvc_open_terminal)
 
         self.console = ExecutionPanel(self.runner)
         self.console.setMinimumHeight(120)
@@ -332,14 +338,13 @@ class MainWindow(QMainWindow):
         self.act_frf = act(self._flash_frf_active)
         self.act_report = act(self.show_report, "Ctrl+I")
         self.act_sync_calc = act(self.open_sync_calculator)
-        self.act_rear_camera = act(self.open_rear_camera)
         self.act_close = act(self.close_ecu, QKeySequence.StandardKey.Close)
         self.act_conn = act(self.show_connection)
         self.act_settings = act(self.show_settings, QKeySequence.StandardKey.Preferences)
         self.act_settings.setMenuRole(QAction.MenuRole.PreferencesRole)
         self.act_quit = act(self.close, QKeySequence.StandardKey.Quit)
         self.act_quit.setMenuRole(QAction.MenuRole.QuitRole)
-        for a in (self.act_scan, self.act_read, self.act_folder, self.act_files, None, self.act_export, self.act_restore, self.act_frf, None, self.act_sync_calc, self.act_rear_camera, self.act_report, self.act_close, None, self.act_conn, self.act_settings, None, self.act_quit):
+        for a in (self.act_scan, self.act_read, self.act_folder, self.act_files, None, self.act_export, self.act_restore, self.act_frf, None, self.act_sync_calc, self.act_report, self.act_close, None, self.act_conn, self.act_settings, None, self.act_quit):
             self.menu_file.addSeparator() if a is None else self.menu_file.addAction(a)
 
         self.menu_view = mb.addMenu("")
@@ -403,6 +408,8 @@ class MainWindow(QMainWindow):
             self.ars4b_screen.action_export_json()
         elif self._is_elv_active():
             self.elv_screen.action_export_json()
+        elif self._active_unit() == "rvc":
+            self.rvc_screen.action_export_json()
         elif self._is_mrr_active():
             self.mrr_screen.action_export_json()
         elif self._is_bcm_active():
@@ -492,6 +499,8 @@ class MainWindow(QMainWindow):
     def _can_export(self, unit: str) -> bool:
         if unit == "elv":
             return bool(self.elv_screen._dflash_parsed or self.elv_screen._passport)
+        if unit == "rvc":
+            return bool(self.rvc_screen.report)
         if unit == "mrr":
             radar = self.mrr_screen
             return bool(radar._passport or radar._status or radar._ika_hex or radar._gfa_hex)
@@ -567,7 +576,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentWidget(self.start_screen)
             self.start_screen.refresh_recent()
             return
-        order = ("kombi", "fpke", "j533", "bcm", "mrr", "ars4b", "elv")
+        order = ("kombi", "fpke", "j533", "bcm", "mrr", "ars4b", "elv", "rvc")
         for key in (self._active_screen, *order):
             if key in self._documents and self._documents[key].is_open:
                 self._active_screen = self._last_workspace = key
@@ -765,6 +774,8 @@ class MainWindow(QMainWindow):
         )
         if chosen:
             folder_path = Path(chosen)
+            if self._open_rvc_folder(folder_path):
+                return
             kombi_files = detect_kombi_files([folder_path])
             fpke_files = detect_fpke_files([folder_path])
             prefer_fpke = bool(
@@ -876,6 +887,8 @@ class MainWindow(QMainWindow):
             self.open_folder(str(paths[0]))
             return
         file_list = [p for p in paths if p.is_file()]
+        if any(p.name == RVC_REPORT for p in file_list) and self._open_rvc_folder(file_list[0].parent):
+            return
         kombi_files = detect_kombi_files(file_list)
         fpke_files = detect_fpke_files(file_list)
         prefer_fpke = bool(
@@ -1205,6 +1218,10 @@ class MainWindow(QMainWindow):
         self.terminal.ed_tx.setText("731")
         self.terminal.ed_rx.setText("79B")
 
+    def _on_rvc_open_terminal(self, _kind: str = "rvc") -> None:
+        self.set_mode("terminal")
+        self.terminal.set_target_ecu("rvc")
+
     def _on_bus_restore_ecu(self, ecu: DiscoveredEcu) -> None:
         if ecu.kind in ("kombi", "fpke"):
             self._restore_cluster_backup(ecu.kind, ecu.to_ident_dict())
@@ -1257,13 +1274,10 @@ class MainWindow(QMainWindow):
         """Check the link and show who answers first; the read starts only after the user confirms."""
         self.set_mode("ecu")  # frees the adapter if the terminal holds it
         target_kind = self.start_screen.selected_target_kind()
-        if target_kind == "rvc":  # one dialog instead of a workspace: nothing is read before the user asks for it
-            self.open_rear_camera()
-            return
         if not ensure_ready(self.conn, self):
             return
         port, iface = self.conn.port, self.conn.interface
-        if target_kind in ("j533", "fpke", "kombi", "bcm", "mrr", "ars4b", "elv"):
+        if target_kind in ("j533", "fpke", "kombi", "bcm", "mrr", "ars4b", "elv", "rvc"):
             self.bus_screen.clear_scan()
             self._refresh_header()
 
@@ -1310,6 +1324,9 @@ class MainWindow(QMainWindow):
                 return
             if is_elv:
                 self._read_elv_over_can(ident)
+                return
+            if ident.get("ecu_kind") == "rvc":
+                self._read_rvc_over_can(ident)
                 return
             if dlg.restore_chosen:
                 if is_v850_kombi or is_fpke_cluster:
@@ -1667,6 +1684,61 @@ class MainWindow(QMainWindow):
             on_success=done,
         )
 
+    def _read_rvc_over_can(self, ident: dict[str, Any]) -> None:
+        """Save both calibration blocks of the 6C camera first, then open RvcScreen. UDS only: status and faults."""
+        port, iface = self.conn.port, self.conn.interface
+        via_gw = bool(ident.get("via_gateway", False))
+        channel = 4 if ident.get("gateway_channel") is None else int(ident["gateway_channel"])
+        memory = "memory" in set(ident.get("capabilities") or ())
+        vals = {i.get("did"): i.get("value", "") for i in ident.get("ident") or []}
+        fazit = str(vals.get("F17C") or "")
+        unit = unit_name(str(vals.get("F187") or ""), fazit)
+        s_dir = self._create_session_dir(
+            unit if unit != "unknown" else "rear_camera_6C", "camera_backup" if memory else "camera_status", dumps=True
+        )
+        if s_dir is None:
+            return
+
+        def task(rep: Any) -> dict[str, Any]:
+            if not memory:
+                return can_rvc_status(port, interface=iface, out_dir=s_dir, reporter=rep)
+            return can_rvc_calibrate(
+                port,
+                s_dir,
+                interface=iface,
+                log_path=s_dir / "can_trace.jsonl",
+                via_gateway=via_gw,
+                gateway_channel=channel,
+                reporter=rep,
+            )
+
+        def done(res: dict[str, Any]) -> None:
+            _remember_recent(s_dir)
+            self.start_screen.refresh_recent()
+            self._active_screen = "rvc"
+            self.rvc_screen.open_from_read(
+                res, s_dir, via_gateway=via_gw, gateway_channel=channel, memory=memory, fazit=fazit
+            )
+            self._refresh_header()
+            self._refresh_screen()
+
+        self.runner.run_task(tr("ui.rear_camera.reading"), task, on_success=done, resolve_path=lambda _res: s_dir)
+
+    def _open_rvc_folder(self, folder: Path) -> bool:
+        """Open the saved read of a 6C camera. False when the folder holds none."""
+        if not (folder / RVC_REPORT).is_file():
+            return False
+        try:
+            self.rvc_screen.open_offline(folder)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, tr("common.file_read_error"), str(exc))
+            return True
+        self._active_screen = "rvc"
+        _remember_recent(folder)
+        self._refresh_header()
+        self._refresh_screen()
+        return True
+
     def _read_fpke_over_can(self, ident: dict[str, Any]) -> None:
         """Read Kombi FPK_E Extra Area + IDAUTH + DataFlash 64 KB over CAN, then open the dedicated Kombi screen."""
         port, iface = self.conn.port, self.conn.interface
@@ -1859,6 +1931,8 @@ class MainWindow(QMainWindow):
             return "ars4b"
         if self.elv_screen.is_open:
             return "elv"
+        if self.rvc_screen.is_open:
+            return "rvc"
         if self.bus_screen.has_scan:
             return "bus"
         return "start"
@@ -1868,6 +1942,12 @@ class MainWindow(QMainWindow):
             return
         if self._is_elv_active():
             self.elv_screen.close_elv()
+            self._active_screen = self._pick_next_active_screen()
+            self._refresh_header()
+            self._refresh_screen()
+            return
+        if self._active_unit() == "rvc":
+            self.rvc_screen.close_rvc()
             self._active_screen = self._pick_next_active_screen()
             self._refresh_header()
             self._refresh_screen()
@@ -1946,14 +2026,6 @@ class MainWindow(QMainWindow):
     def show_connection(self) -> None:
         run_dialog(ConnectionDialog(self.conn, self))
 
-    def open_rear_camera(self) -> None:
-        from contitool.gui.dialogs.rear_camera import RearCameraDialog
-
-        if self.runner.is_busy:
-            QMessageBox.information(self, tr("common.adapter_busy"), self._adapter_in_use())
-            return
-        self.set_mode("ecu")  # frees the adapter if the terminal holds it
-        run_dialog(RearCameraDialog(self, self.conn, self.runner))
 
     def show_guide(self) -> None:
         run_dialog(GuideDialog(self))
@@ -2264,7 +2336,6 @@ class MainWindow(QMainWindow):
         self.act_sync_calc.setText(
             tr("Калькулятор WFS5 S0 / S1 / Sync...", "WFS5 S0 / S1 / Sync Calculator...")
         )
-        self.act_rear_camera.setText(tr("ui.rear_camera.menu"))
         self.act_report.setText(tr("common.full_report"))
         self.act_close.setText(tr("common.close_ecu"))
         self.act_conn.setText(tr("ui.main_window.configure_adapter"))

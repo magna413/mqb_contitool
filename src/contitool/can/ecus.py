@@ -158,6 +158,21 @@ ECU_SPECS: tuple[EcuSpec, ...] = (
         needs_direct_wake=True,
         full_support=True,
     ),
+    EcuSpec(
+        kind="rvc",
+        diag_addr="6C",
+        uds_tx_id=0x769,
+        uds_rx_id=0x7D3,
+        name_ru=source_text("labels.can.ecus.rear_view_camera_6c", "ru"),
+        name_en=source_text("labels.can.ecus.rear_view_camera_6c", "en"),
+        short_ru=source_text("labels.can.ecus.camera_6c", "ru"),
+        short_en=source_text("labels.can.ecus.camera_6c", "en"),
+        is_gateway=False,
+        gateway_channel=4,  # Infotainment CAN
+        needs_bridge_for_memory=True,
+        needs_direct_wake=True,
+        full_support=True,
+    ),
 )
 
 ECU_SPEC_BY_KIND: dict[str, EcuSpec] = {s.kind: s for s in ECU_SPECS}
@@ -211,6 +226,10 @@ def slave_support_info(kind: str, ident: list[dict[str, str]]) -> dict[str, Any]
         from contitool.core.elv import elv_detect_profile
 
         return elv_detect_profile(ident)
+    if kind == "rvc":
+        from contitool.core.rvc import rvc_support_info
+
+        return rvc_support_info(ident)
     return None
 
 
@@ -399,6 +418,12 @@ class DiscoveredEcu:
                     )
                 return tr("can.ecus.direct_komfort_can_full_access_32_kb")
             return tr("common.direct_can_uds_only")
+        if self.kind == "rvc":
+            if not self.can_read_memory:
+                return tr("can.ecus.via_gateway_uds_only") if self.via_gateway else tr("common.direct_can_uds_only")
+            if self.via_gateway:
+                return tr("can.ecus.via_j533_gateway_ram_bridge_ch_ch", ch=self.gateway_channel)
+            return tr("common.direct_can")
         return tr("common.uds")
 
     def to_ident_dict(self) -> dict[str, Any]:
@@ -628,7 +653,7 @@ def _apply_slave_support(ecu: DiscoveredEcu) -> DiscoveredEcu:
         if ecu.kind in ("fpke", "kombi") and (sup.get("non_continental") or sup.get("fpk_basic_entry")):
             ecu.capabilities = tuple(cap for cap in ecu.capabilities if cap not in ("memory", "bridge_memory"))
             ecu.memory_unavailable_reason = ecu.support_warning
-        elif ecu.kind == "mrr" and sup.get("xcp_supported") is False:
+        elif (ecu.kind == "mrr" and sup.get("xcp_supported") is False) or (ecu.kind == "rvc" and not sup["verified"]):
             ecu.capabilities = tuple(cap for cap in ecu.capabilities if cap not in ("memory", "bridge_memory"))
             ecu.memory_unavailable_reason = ecu.support_warning
     return ecu
@@ -966,6 +991,23 @@ def _build_slave_ecu_raw(
             capabilities=("uds", "dtc", "terminal"),
         )
 
+    if spec.kind == "rvc":
+        memory = gateway_bridge_capable if via_gateway else raw_ok
+        extra = (("memory", "bridge_memory") if via_gateway else ("memory",)) if memory else ()
+        return DiscoveredEcu(
+            kind="rvc",
+            diag_addr=spec.diag_addr,
+            uds_tx_id=spec.uds_tx_id,
+            uds_rx_id=spec.uds_rx_id,
+            ident=ident,
+            via_gateway=via_gateway,
+            gateway_channel=spec.gateway_channel if via_gateway else None,
+            bridge_available=via_gateway and gateway_bridge_capable,
+            in_fbl=in_fbl,
+            memory_unavailable_reason=None if memory else tr("can.rvc.uds_only"),
+            capabilities=("uds", *extra, "dtc", "terminal"),
+        )
+
     # Any future UDS-only / planned ECU
     return DiscoveredEcu(
         kind=spec.kind,
@@ -1004,6 +1046,7 @@ def can_scan_bus(
     from contitool.can.workflows import (
         _j2534_wrapper_bus,
         _j2534_wrapper_problem,
+        _can_send_direct_wake,
         _probe_bcm_uds_with_wake,
         _probe_elv_uds_with_wake,
         _probe_fpke_uds_with_wake,
@@ -1259,6 +1302,13 @@ def can_scan_bus(
                 elif spec.kind == "elv":
                     ok_s, fbl_s = _probe_elv_uds_with_wake(link, bus=bus, interface=interface, reporter=reporter)
                     ka_direct = False
+                elif spec.kind == "rvc":
+                    from contitool.can.rvc import probe_rvc_with_wake
+
+                    ok_s, fbl_s = probe_rvc_with_wake(
+                        link, may_wake=target_kind == "rvc" and _can_send_direct_wake(link, interface, bus=bus)
+                    )
+                    ka_direct = False
                 else:
                     ok_s, fbl_s = _probe_uds_1003(
                         link,
@@ -1305,7 +1355,7 @@ def can_scan_bus(
                 if ecu.support_warning:
                     reporter.warning(ecu.support_warning)
 
-        ext29_ecus = [e for e in ecus if e.kind in ("bcm", "mrr", "ars4b", "elv") and e.can_read_memory]
+        ext29_ecus = [e for e in ecus if e.kind in ("bcm", "mrr", "ars4b", "elv", "rvc") and e.can_read_memory]
         if interface == "dpdu" and ext29_ecus:
             names = ", ".join(f"[{e.diag_addr}] {e.spec.short_name}" for e in ext29_ecus)
             note = tr("can.ecus.warning_sending_29_bit_extended_can_frames", names=names)

@@ -332,7 +332,7 @@ class StartScreen(QWidget):
             "bcm": tr("common.read_09_bcm"),
             "mrr": tr("ui.start.read_13_radar"),
             "elv": tr("common.read_2b_elv"),
-            "rvc": tr("ui.start.open_6c_camera"),
+            "rvc": tr("ui.rear_camera.read"),
         }
         self.btn_scan.setText(tr("ui.start.scan_bus"))
         self.btn_scan.setVisible(scan)
