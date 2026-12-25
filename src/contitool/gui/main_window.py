@@ -332,13 +332,14 @@ class MainWindow(QMainWindow):
         self.act_frf = act(self._flash_frf_active)
         self.act_report = act(self.show_report, "Ctrl+I")
         self.act_sync_calc = act(self.open_sync_calculator)
+        self.act_rear_camera = act(self.open_rear_camera)
         self.act_close = act(self.close_ecu, QKeySequence.StandardKey.Close)
         self.act_conn = act(self.show_connection)
         self.act_settings = act(self.show_settings, QKeySequence.StandardKey.Preferences)
         self.act_settings.setMenuRole(QAction.MenuRole.PreferencesRole)
         self.act_quit = act(self.close, QKeySequence.StandardKey.Quit)
         self.act_quit.setMenuRole(QAction.MenuRole.QuitRole)
-        for a in (self.act_scan, self.act_read, self.act_folder, self.act_files, None, self.act_export, self.act_restore, self.act_frf, None, self.act_sync_calc, self.act_report, self.act_close, None, self.act_conn, self.act_settings, None, self.act_quit):
+        for a in (self.act_scan, self.act_read, self.act_folder, self.act_files, None, self.act_export, self.act_restore, self.act_frf, None, self.act_sync_calc, self.act_rear_camera, self.act_report, self.act_close, None, self.act_conn, self.act_settings, None, self.act_quit):
             self.menu_file.addSeparator() if a is None else self.menu_file.addAction(a)
 
         self.menu_view = mb.addMenu("")
@@ -1256,6 +1257,9 @@ class MainWindow(QMainWindow):
         """Check the link and show who answers first; the read starts only after the user confirms."""
         self.set_mode("ecu")  # frees the adapter if the terminal holds it
         target_kind = self.start_screen.selected_target_kind()
+        if target_kind == "rvc":  # one dialog instead of a workspace: nothing is read before the user asks for it
+            self.open_rear_camera()
+            return
         if not ensure_ready(self.conn, self):
             return
         port, iface = self.conn.port, self.conn.interface
@@ -1942,6 +1946,15 @@ class MainWindow(QMainWindow):
     def show_connection(self) -> None:
         run_dialog(ConnectionDialog(self.conn, self))
 
+    def open_rear_camera(self) -> None:
+        from contitool.gui.dialogs.rear_camera import RearCameraDialog
+
+        if self.runner.is_busy:
+            QMessageBox.information(self, tr("common.adapter_busy"), self._adapter_in_use())
+            return
+        self.set_mode("ecu")  # frees the adapter if the terminal holds it
+        run_dialog(RearCameraDialog(self, self.conn, self.runner))
+
     def show_guide(self) -> None:
         run_dialog(GuideDialog(self))
 
@@ -2251,6 +2264,7 @@ class MainWindow(QMainWindow):
         self.act_sync_calc.setText(
             tr("Калькулятор WFS5 S0 / S1 / Sync...", "WFS5 S0 / S1 / Sync Calculator...")
         )
+        self.act_rear_camera.setText(tr("ui.rear_camera.menu"))
         self.act_report.setText(tr("common.full_report"))
         self.act_close.setText(tr("common.close_ecu"))
         self.act_conn.setText(tr("ui.main_window.configure_adapter"))
