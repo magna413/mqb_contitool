@@ -35,7 +35,7 @@ class _Marker:
 _MARKERS = {
     "j533": _Marker(0.46, 0.48, 0.17, True, "J533"),
     "fpke": _Marker(0.49, 0.30, 0.49, True, "FPK_E / Kombi"),
-    "bcm": _Marker(0.64, 0.70, 0.58, False, "BCM"),
+    "bcm": _Marker(0.525, 0.56, 0.55, False, "BCM"),  # driver's footwell
     "mrr": _Marker(0.085, 0.69, 0.19, False, "ACC"),
     "elv": _Marker(0.55, 0.40, 0.83, True, "ELV"),
     "rvc": _Marker(0.978, 0.45, 0.86, False, "RVC"),  # tailgate
