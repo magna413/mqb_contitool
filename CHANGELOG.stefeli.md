@@ -3,6 +3,10 @@
 What this build has on top of upstream ContiTool. Upstream's own changes are in `CHANGELOG.md`.
 When upstream takes over one of these, move its entry to "Accepted upstream" at the bottom.
 
+## 2.3.0-rc60+stefeli.1 — 2026-12-27
+
+Based on upstream `v2.3.0-rc60`. No changes of our own.
+
 ## 2.3.0-rc59+stefeli.1 — 2026-12-25
 
 Based on upstream `v2.3.0-rc59`.

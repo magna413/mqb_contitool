@@ -2,18 +2,18 @@
 
 `stefeli` is our own branch: upstream ContiTool plus all our features. We build from it.
 
-- Upstream: https://github.com/perkthefox/mqb_contitool (git remote `origin`)
+- Upstream: https://github.com/perkthefox/mqb_contitool (git remote `upstream`)
 - Our fork: https://github.com/magna413/mqb_contitool (git remote `fork`)
 - What we have on top of upstream: `CHANGELOG.stefeli.md`
 - Project layout and engineering rules: `AGENTS.md` (upstream's file, still applies)
 
-Note that `origin` is upstream, not our fork. Push only to `fork`.
+Push only to `fork`. (Until 2026-12-27 the upstream remote was called `origin` here.)
 
 ## Branches
 
 | Branch | Purpose |
 |---|---|
-| `origin/candidate/2.3.0` | Upstream's development branch. We never commit to it. |
+| `upstream/candidate/2.3.0` | Upstream's development branch. We never commit to it. |
 | `feat/*`, `fix/*` | One branch per feature, based on upstream, so it can be sent as a PR. |
 | `stefeli` | Upstream plus everything of ours. Never open a PR from it. |
 
@@ -23,20 +23,20 @@ Several sessions can work at once if each uses its own worktree. Leave this fold
 
 If upstream might want it, base it on upstream:
 
-    git fetch origin --tags
-    git worktree add -b feat/<name> ../mqb_contitool_<name> origin/candidate/2.3.0
+    git fetch upstream --tags
+    git worktree add -b feat/<name> ../mqb_contitool_<name> upstream/candidate/2.3.0
     # work, test and commit there, then in this folder:
     git merge --no-ff feat/<name>
 
 If it is only for us, or needs one of our unmerged features, base it on `stefeli` instead of
-`origin/candidate/2.3.0`.
+`upstream/candidate/2.3.0`.
 
 Then add a line to `CHANGELOG.stefeli.md`. Do not edit `CHANGELOG.md`; it is upstream's file and
 our edits there conflict on every import.
 
 ## Import a new upstream release
 
-    git fetch origin --tags
+    git fetch upstream --tags
     git switch stefeli
     git merge v2.3.0-rcNN
 
