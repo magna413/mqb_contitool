@@ -5,7 +5,10 @@ When upstream takes over one of these, move its entry to "Accepted upstream" at 
 
 ## 2.3.0-rc60+stefeli.1 — 2026-12-27
 
-Based on upstream `v2.3.0-rc60`. No changes of our own.
+Based on upstream `v2.3.0-rc60`.
+
+- 🇬🇧 **6C rear view camera (5Q0980556, SW 0231):** read the calibration status, save a backup, write angles or a saved block, clear B2010. On the start page, in the bus scan and as `contitool rvc`. Tested on a simulated camera only.
+- 🇬🇧 **Start page:** the 09 BCM marker points at the driver's footwell instead of the floor under the seat.
 
 ## 2.3.0-rc59+stefeli.1 — 2026-12-25
 
