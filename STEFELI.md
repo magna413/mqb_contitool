@@ -60,7 +60,7 @@ The program ends up in `dist/ContiTool/`, the zip in `dist/release/`.
 
 ### Known failures
 
-On Magnus's Windows PC 15 tests fail on both plain upstream `v2.3.0-rc59` and `stefeli` (1906 pass). They are
+On our Windows PC 15 tests fail on both plain upstream `v2.3.0-rc59` and `stefeli`, and still on rc60 (1962 pass). They are
 mostly GUI layout checks. Only failures outside this list are ours to fix:
 
 - `tests/test_ars4b_gui.py::test_ars4b_screen_x_vs_non_x_banners_vfbl_reading_and_auto_x_odx_unlock`
